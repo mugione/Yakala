@@ -16,11 +16,16 @@ struct EditorLayout {
 /// araçlar üstte, Kopyala / Kaydet altta yüzen çubuklardadır.
 final class EditorWindowController: NSWindowController, NSWindowDelegate {
     let model: EditorModel
+    private let layout: EditorLayout
+    /// Güzelleştir paneli açılınca pencerenin genişlediği miktar; kapanınca geri alınır.
+    private var beautifyWidening: CGFloat = 0
     /// Yakalamadan önce öndeki uygulama. Pencere kapanınca ona dönülür; kopyalanan görüntü hemen yapıştırılabilir.
     var previousApp: NSRunningApplication?
 
     init(capture: Capture) {
         model = EditorModel(capture: capture)
+        let standardTitlebar = NSWindow.frameRect(forContentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
+                                                  styleMask: [.titled]).height - 100
         let window = NSWindow(
             contentRect: .zero,
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -32,24 +37,24 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: Self.minimumWidth, height: 460)
+        let layout = EditorLayout(titlebarHeight: standardTitlebar)
+        self.layout = layout
         super.init(window: window)
         window.delegate = self
 
-        let standardTitlebar = NSWindow.frameRect(forContentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
-                                                  styleMask: [.titled]).height - 100
-        let layout = EditorLayout(titlebarHeight: standardTitlebar)
         window.contentView = NSHostingView(rootView: EditorView(
             model: model,
             layout: layout,
             onCopy: { [weak self] in self?.copyAndClose() },
-            onSave: { [weak self] asNewFile in self?.saveAndClose(asNewFile: asNewFile) }
+            onSave: { [weak self] asNewFile in self?.saveAndClose(asNewFile: asNewFile) },
+            onBeautifyToggled: { [weak self] isOn in self?.adjustWidthForBeautify(isOn) }
         ))
         window.setContentSize(Self.contentSize(for: capture, layout: layout))
         window.center()
     }
 
     /// Araç çubuğunun (13 araç, stil düğmesi, geri al) ve alt çubuğun sığdığı en küçük genişlik.
-    static let minimumWidth: CGFloat = 820
+    static let minimumWidth: CGFloat = 860
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
@@ -66,7 +71,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     func copyAndClose() {
         model.copy()
         close()
-        Toast.show("Panoya kopyalandı")
+        Toast.show(L("Panoya kopyalandı"))
     }
 
     /// Kaydeder; başarılıysa pencereyi kapatır ve bildirim gösterir.
@@ -75,14 +80,37 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         let saved = asNewFile ? model.saveAs() : model.save()
         guard saved else { return }
         close()
-        Toast.show("Kaydedildi")
+        Toast.show(L("Kaydedildi"))
     }
 
     func windowWillClose(_ notification: Notification) {
+        model.releaseCaches()
         previousApp?.activate()
     }
 
-    /// Görüntüyü ekranın en fazla %75'ini kaplayacak şekilde sığdırır.
+    /// Güzelleştir paneli açılınca görüntü küçülmesin diye pencere panel kadar genişler (ekranda yer varsa);
+    /// panel kapanınca eski genişliğine döner.
+    private func adjustWidthForBeautify(_ isOn: Bool) {
+        guard let window, let visible = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
+        var frame = window.frame
+        if isOn {
+            let grow = min(BeautifyPanel.width + layout.margin, max(0, visible.width - frame.width))
+            guard grow > 0 else { return }
+            frame.size.width += grow
+            if frame.maxX > visible.maxX {
+                frame.origin.x = max(visible.minX, visible.maxX - frame.width)
+            }
+            beautifyWidening = grow
+        } else {
+            guard beautifyWidening > 0 else { return }
+            frame.size.width = max(window.minSize.width, frame.width - beautifyWidening)
+            frame.origin.x += beautifyWidening / 2
+            beautifyWidening = 0
+        }
+        window.setFrame(frame, display: true, animate: true)
+    }
+
+    /// Görüntüyü ekranın en fazla %85'ini kaplayacak şekilde sığdırır.
     private static func contentSize(for capture: Capture, layout: EditorLayout) -> NSSize {
         let visible = NSScreen.underMouse?.visibleFrame.size ?? NSSize(width: 1280, height: 800)
         let insets = layout.canvasInsets
@@ -90,8 +118,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         let image = capture.pointSize
         let ratio = min(
             1,
-            (visible.width * 0.75 - chrome.width) / image.width,
-            (visible.height * 0.75 - chrome.height) / image.height
+            (visible.width * 0.85 - chrome.width) / image.width,
+            (visible.height * 0.85 - chrome.height) / image.height
         )
         return NSSize(
             width: max(minimumWidth, image.width * ratio + chrome.width),
@@ -106,6 +134,7 @@ private struct EditorView: View {
     let onCopy: () -> Void
     /// Parametre: yeni bir dosyaya mı kaydedilecek (Farklı Kaydet).
     let onSave: (Bool) -> Void
+    let onBeautifyToggled: (Bool) -> Void
 
     /// Güzelleştir paneli açıkken görüntü panelin soluna sığdırılır.
     private var canvasInsets: NSEdgeInsets {
@@ -137,13 +166,29 @@ private struct EditorView: View {
                     .padding(.bottom, layout.margin)
             }
             .ignoresSafeArea()
+            .background { zoomShortcuts }
+            .onChange(of: model.isBeautifyOn) { _, isOn in onBeautifyToggled(isOn) }
+    }
+
+    /// ⌘+ ⌘− ⌘0 ⌘1: görünmez düğmeler, kısayollar düzenleyici penceresi öndeyken çalışır.
+    private var zoomShortcuts: some View {
+        ZStack {
+            Button("") { model.zoomIn() }.keyboardShortcut("+")
+            Button("") { model.zoomIn() }.keyboardShortcut("=")
+            Button("") { model.zoomOut() }.keyboardShortcut("-")
+            Button("") { model.setZoom(nil) }.keyboardShortcut("0")
+            Button("") { model.setZoom(1) }.keyboardShortcut("1")
+        }
+        .opacity(0)
+        .frame(width: 0, height: 0)
+        .accessibilityHidden(true)
     }
 
     // MARK: - Araçlar
 
     /// Araçlar işlevlerine göre gruplanır: seç | şekiller | yazı | işaretler | gizle.
     private static let toolGroups: [[Tool]] = [
-        [.select], [.arrow, .rectangle, .ellipse, .pen, .highlighter], [.text, .label],
+        [.select, .crop], [.arrow, .rectangle, .ellipse, .pen, .highlighter], [.text, .label],
         [.counter, .stamp, .magnifier], [.blur, .pixelate],
     ]
 
@@ -165,7 +210,7 @@ private struct EditorView: View {
             BarDivider()
 
             HStack(spacing: 2) {
-                BarButton(isSelected: false, help: "Geri Al (⌘Z)") {
+                BarButton(isSelected: false, help: L("Geri Al (⌘Z)")) {
                     model.undo()
                 } label: {
                     Image(systemName: "arrow.uturn.backward")
@@ -173,7 +218,7 @@ private struct EditorView: View {
                 .keyboardShortcut("z")
                 .disabled(!model.canUndo)
 
-                BarButton(isSelected: false, help: "Yinele (⇧⌘Z)") {
+                BarButton(isSelected: false, help: L("Yinele (⇧⌘Z)")) {
                     model.redo()
                 } label: {
                     Image(systemName: "arrow.uturn.forward")
@@ -220,6 +265,7 @@ private struct EditorView: View {
     private var bottomBar: some View {
         HStack(spacing: 10) {
             HStack(spacing: 8) {
+                ZoomMenu(model: model)
                 Text(verbatim: outputSizeText)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
@@ -233,50 +279,51 @@ private struct EditorView: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(Brand.accent)
-                    .help("Finder'da göster: \(savedURL.path)")
+                    .help(L("Finder'da göster: %@", savedURL.path))
                 }
             }
             .font(.callout)
-            .padding(.horizontal, 16)
+            .padding(.leading, 8)
+            .padding(.trailing, 16)
             .frame(height: layout.barHeight)
             .floatingBar()
 
             Spacer(minLength: 12)
 
             if model.savedURL != nil {
-                Button("Farklı Kaydet…") {
+                Button(L("Farklı Kaydet…")) {
                     onSave(true)
                 }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
                 .floatingButton(prominent: false)
-                .help("Yeni bir dosyaya kaydet ve pencereyi kapat (⇧⌘S)")
+                .help(L("Yeni bir dosyaya kaydet ve pencereyi kapat (⇧⌘S)"))
             }
 
             Button {
                 model.setBeautifyOn(!model.isBeautifyOn)
             } label: {
-                Label("Güzelleştir", systemImage: model.isBeautifyOn ? "sparkles.rectangle.stack.fill" : "sparkles")
+                Label(L("Güzelleştir"), systemImage: model.isBeautifyOn ? "sparkles.rectangle.stack.fill" : "sparkles")
             }
             .floatingButton(prominent: model.isBeautifyOn)
-            .help("Arka plan, boşluk, gölge ve çerçeve ekle")
+            .help(L("Arka plan, boşluk, gölge ve çerçeve ekle"))
 
             Button {
                 onSave(false)
             } label: {
                 // Henüz kaydedilmediyse pencere açılacağını "…" belirtir.
-                Label(model.savedURL == nil ? "Kaydet…" : "Kaydet", systemImage: "square.and.arrow.down")
+                Label(model.savedURL == nil ? L("Kaydet…") : L("Kaydet"), systemImage: "square.and.arrow.down")
             }
             .keyboardShortcut("s")
             .floatingButton(prominent: false)
-            .help("Kaydet ve pencereyi kapat (⌘S)")
+            .help(L("Kaydet ve pencereyi kapat (⌘S)"))
 
             // Ana eylem en sağda ve marka renginde: çoğu zaman yapılan şey kopyalayıp yapıştırmak.
             Button(action: onCopy) {
-                Label("Kopyala", systemImage: "doc.on.doc.fill")
+                Label(L("Kopyala"), systemImage: "doc.on.doc.fill")
             }
             .keyboardShortcut("c")
             .buttonStyle(BrandButtonStyle())
-            .help("Panoya kopyala ve pencereyi kapat (⌘C)")
+            .help(L("Panoya kopyala ve pencereyi kapat (⌘C)"))
         }
         .controlSize(.large)
     }
@@ -346,11 +393,11 @@ private struct StyleButton: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
-        .help("Renk ve kalınlık: \(model.color.title), \(model.lineWidth.title)")
-        .accessibilityLabel("Renk ve kalınlık")
+        .help(L("Renk ve kalınlık: %@, %@", model.color.title, model.lineWidth.title))
+        .accessibilityLabel(L("Renk ve kalınlık"))
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Renk").font(.subheadline).foregroundStyle(.secondary)
+                Text(L("Renk")).font(.subheadline).foregroundStyle(.secondary)
                 HStack(spacing: 2) {
                     ForEach(AnnotationColor.allCases) { color in
                         ColorSwatch(color: color, isSelected: model.color == color) {
@@ -358,7 +405,7 @@ private struct StyleButton: View {
                         }
                     }
                 }
-                Text("Kalınlık").font(.subheadline).foregroundStyle(.secondary)
+                Text(L("Kalınlık")).font(.subheadline).foregroundStyle(.secondary)
                 HStack(spacing: 6) {
                     ForEach(LineWidth.allCases) { width in
                         BarButton(isSelected: model.lineWidth == width, help: width.title) {
@@ -425,9 +472,9 @@ private struct BeautifyPanel: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Güzelleştir").font(.headline)
+                Text(L("Güzelleştir")).font(.headline)
 
-                section("Arka plan") {
+                section(L("Arka plan")) {
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(48), spacing: 10), count: 4), spacing: 10) {
                         ForEach(BeautifyBackground.allCases) { background in
                             BackgroundSwatch(background: background, isSelected: model.beautify.background == background) {
@@ -437,28 +484,28 @@ private struct BeautifyPanel: View {
                     }
                 }
 
-                section("Boşluk") {
+                section(L("Boşluk")) {
                     Slider(value: binding(\.padding), in: BeautifySettings.paddingRange)
                 }
-                section("Köşe") {
+                section(L("Köşe")) {
                     Slider(value: binding(\.cornerRadius), in: BeautifySettings.cornerRange)
                         .disabled(isWindowCapture)
                 }
-                section("Gölge") {
+                section(L("Gölge")) {
                     Slider(value: binding(\.shadow), in: 0...1)
                 }
-                section("Oran") {
-                    Picker("Oran", selection: binding(\.ratio)) {
+                section(L("Oran")) {
+                    Picker(L("Oran"), selection: binding(\.ratio)) {
                         ForEach(BeautifyRatio.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
                 }
 
-                Toggle("Pencere çerçevesi (●●●)", isOn: binding(\.windowFrame))
+                Toggle(L("Pencere çerçevesi (●●●)"), isOn: binding(\.windowFrame))
                     .disabled(isWindowCapture)
                 if isWindowCapture {
-                    Text("Pencere yakalamada köşe ve çerçeve pencerenin kendisinden gelir.")
+                    Text(L("Pencere yakalamada köşe ve çerçeve pencerenin kendisinden gelir."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -533,8 +580,8 @@ private struct StampMenu: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Damga türü")
-        .accessibilityLabel("Damga türü")
+        .help(L("Damga türü"))
+        .accessibilityLabel(L("Damga türü"))
     }
 }
 
@@ -543,5 +590,33 @@ private struct BarDivider: View {
         Rectangle()
             .fill(Color.primary.opacity(0.15))
             .frame(width: 1, height: 20)
+    }
+}
+
+/// Alt çubuktaki yakınlaştırma düğmesi: o anki yüzde; tıklayınca sığdır, gerçek boyut, yakınlaştır, uzaklaştır.
+private struct ZoomMenu: View {
+    let model: EditorModel
+
+    var body: some View {
+        Menu {
+            Button(L("Yakınlaştır  ⌘+")) { model.zoomIn() }
+            Button(L("Uzaklaştır  ⌘−")) { model.zoomOut() }
+            Divider()
+            Button(L("Pencereye Sığdır  ⌘0")) { model.setZoom(nil) }
+            Button(L("Gerçek Boyut  ⌘1")) { model.setZoom(1) }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "plus.magnifyingglass")
+                Text(verbatim: "\(Int((model.displayedZoom * 100).rounded()))%")
+                    .monospacedDigit()
+            }
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .padding(.horizontal, 8)
+        .frame(height: 30)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.06)))
+        .help(L("Yakınlaştırma: ⌘ + kaydırma, iki parmakla sıkıştırma, ⌘0 sığdır, ⌘1 gerçek boyut"))
     }
 }

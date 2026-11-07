@@ -16,6 +16,9 @@ final class AppSettings {
         static let areaShortcut = "areaShortcut"
         static let windowShortcut = "windowShortcut"
         static let beautify = "beautify"
+        static let imageFormat = "imageFormat"
+        static let imageQuality = "imageQuality"
+        static let fileNameTemplate = "fileNameTemplate"
     }
 
     /// Yakalamadan hemen sonra ne olacağı. Kopyala ve Kaydet "hızlı mod"dur: düzenleyici açılmaz.
@@ -26,9 +29,9 @@ final class AppSettings {
 
         var title: String {
             switch self {
-            case .editor: "Düzenleyiciyi aç"
-            case .copy: "Hemen panoya kopyala"
-            case .save: "Hemen kayıt klasörüne kaydet"
+            case .editor: L("Düzenleyiciyi aç")
+            case .copy: L("Hemen panoya kopyala")
+            case .save: L("Hemen kayıt klasörüne kaydet")
             }
         }
     }
@@ -64,6 +67,12 @@ final class AppSettings {
     private(set) var windowShortcut: Shortcut
     /// Güzelleştir panelinde son seçilen ayarlar; yeni görüntülerde aynı gelir.
     private(set) var beautify: BeautifySettings
+    /// Kaydedilen dosyanın biçimi ve kayıplı biçimlerde kalite (0.5–1).
+    private(set) var imageFormat: ImageFormat
+    private(set) var imageQuality: Double
+    /// Dosya adı şablonu; boşsa dile göre varsayılan şablon kullanılır.
+    private(set) var customFileNameTemplate: String
+    private(set) var language: AppLanguage
     /// Ayarlarda yeni kısayol kaydedilirken global kısayollar geçici olarak kapatılır.
     private(set) var isRecordingShortcut = false
     /// Kaydedilemeyen kısayolların açıklaması (başka bir uygulama kullanıyorsa).
@@ -80,7 +89,50 @@ final class AppSettings {
         beautify = defaults.data(forKey: Keys.beautify)
             .flatMap { try? JSONDecoder().decode(BeautifySettings.self, from: $0) } ?? BeautifySettings()
         saveFolder = Self.restoreBookmarkedFolder() ?? Self.defaultSaveFolder
+        let format = defaults.string(forKey: Keys.imageFormat).flatMap(ImageFormat.init(rawValue:)) ?? .png
+        imageFormat = ImageFormat.available.contains(format) ? format : .png
+        imageQuality = defaults.object(forKey: Keys.imageQuality) as? Double ?? 0.9
+        customFileNameTemplate = defaults.string(forKey: Keys.fileNameTemplate) ?? ""
+        language = AppLanguage.stored
         refreshLaunchAtLogin()
+    }
+
+    static let qualityRange: ClosedRange<Double> = 0.5...1
+
+    var fileNameTemplate: String {
+        customFileNameTemplate.trimmingCharacters(in: .whitespaces).isEmpty
+            ? FileNameTemplate.defaultTemplate : customFileNameTemplate
+    }
+
+    func setImageFormat(_ format: ImageFormat) {
+        imageFormat = format
+        UserDefaults.standard.set(format.rawValue, forKey: Keys.imageFormat)
+    }
+
+    func setImageQuality(_ quality: Double) {
+        imageQuality = min(Self.qualityRange.upperBound, max(Self.qualityRange.lowerBound, quality))
+        UserDefaults.standard.set(imageQuality, forKey: Keys.imageQuality)
+    }
+
+    func setFileNameTemplate(_ template: String) {
+        customFileNameTemplate = template
+        if template.trimmingCharacters(in: .whitespaces).isEmpty {
+            UserDefaults.standard.removeObject(forKey: Keys.fileNameTemplate)
+        } else {
+            UserDefaults.standard.set(template, forKey: Keys.fileNameTemplate)
+        }
+    }
+
+    /// Dil hemen değişir; açık pencereler bir sonraki açılışta yeni dille gelir.
+    func setLanguage(_ value: AppLanguage) {
+        language = value
+        if value == .system {
+            UserDefaults.standard.removeObject(forKey: AppLanguage.defaultsKey)
+        } else {
+            UserDefaults.standard.set(value.rawValue, forKey: AppLanguage.defaultsKey)
+        }
+        AppLanguage.isEnglish = AppLanguage.resolvesToEnglish(value)
+        onHotKeysChanged?() // menü çubuğu ipucu metni yenilensin
     }
 
     func setAfterCapture(_ value: AfterCapture) {
@@ -99,7 +151,7 @@ final class AppSettings {
     func setShortcut(_ shortcut: Shortcut, for action: ShortcutAction) {
         let other = action == .area ? windowShortcut : areaShortcut
         guard shortcut.keyCode != other.keyCode || shortcut.modifiers != other.modifiers else {
-            shortcutError = "\(shortcut.display) zaten diğer işlem için kullanılıyor."
+            shortcutError = L("%@ zaten diğer işlem için kullanılıyor.", shortcut.display)
             return
         }
         switch action {
@@ -128,7 +180,8 @@ final class AppSettings {
     func reportFailedShortcuts(_ failed: [Shortcut]) {
         shortcutError = failed.isEmpty
             ? nil
-            : failed.map(\.display).joined(separator: ", ") + " kaydedilemedi; başka bir uygulama kullanıyor olabilir."
+            : L("%@ kaydedilemedi; başka bir uygulama kullanıyor olabilir.",
+                failed.map(\.display).joined(separator: ", "))
     }
 
     private static func loadShortcut(_ key: String) -> Shortcut? {

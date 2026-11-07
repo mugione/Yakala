@@ -4,10 +4,12 @@ import AppKit
 enum About {
     static let creatorURL = URL(string: "https://github.com/mugione/")!
     static let creatorTitle = "github.com/mugione"
-    static let summary = """
-        Yakala, menü çubuğundan ekran görüntüsü alır. Üzerine ok, şekil ve yazı ekleyebilir, \
-        gizli bilgileri bulanıklaştırabilir; sonucu tek tıkla kopyalayıp kaydedebilirsin.
-        """
+    static var summary: String {
+        L("""
+            Yakala, menü çubuğundan ekran görüntüsü alır. Üzerine ok, şekil ve yazı ekleyebilir, \
+            gizli bilgileri bulanıklaştırabilir; sonucu tek tıkla kopyalayıp kaydedebilirsin.
+            """)
+    }
 
     static var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–"
@@ -28,7 +30,7 @@ enum About {
             .foregroundColor: NSColor.labelColor,
             .paragraphStyle: paragraph,
         ]
-        let text = NSMutableAttributedString(string: "\(summary)\n\nYapımcı: ", attributes: attributes)
+        let text = NSMutableAttributedString(string: "\(summary)\n\n\(L("Yapımcı:")) ", attributes: attributes)
         var link = attributes
         link[.link] = creatorURL
         text.append(NSAttributedString(string: creatorTitle, attributes: link))

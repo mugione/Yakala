@@ -37,7 +37,13 @@ final class CanvasView: NSView, NSTextFieldDelegate {
     private var lastDragPoint: CGPoint?
     private var hasMovedSelection = false
 
+    /// Kırp aracıyla sürüklenen alan (görüntü koordinatlarında).
+    private var cropDraft: CGRect?
+    /// Büyütülmüşken görüntünün ortadan ne kadar kaydırıldığı (görünüm noktası).
+    private var panOffset: CGPoint = .zero
+
     private var textField: NSTextField?
+    private var textBaseFontSize: CGFloat = 16
     private var textOrigin: CGPoint = .zero
     private var textHasBackground = false
     private var editingTextID: Annotation.ID?
@@ -48,6 +54,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         super.init(frame: .zero)
         model.beforeExport = { [weak self] in self?.endTextEditing(commit: true) }
         observeTool()
+        observeViewport()
     }
 
     @available(*, unavailable)
@@ -79,27 +86,53 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         model.isBeautifyOn ? model.renderer.beautifyLayout(model.beautify) : nil
     }
 
-    /// Görünümde gösterilen şeyin (görüntü ya da güzelleştirilmiş kompozisyon) sığdırıldığı alan.
-    /// Küçültülür ama büyütülmez.
+    /// Gösterilen şeyin (görüntü ya da güzelleştirilmiş kompozisyon) nokta boyutu.
+    private var compositionSize: CGSize { beautifyLayout?.canvasSize ?? imageSize }
+
+    /// Yüzen çubukların arasında kalan alan.
+    private var availableRect: CGRect {
+        CGRect(x: insets.left, y: insets.top,
+               width: max(1, bounds.width - insets.left - insets.right),
+               height: max(1, bounds.height - insets.top - insets.bottom))
+    }
+
+    /// Pencereye sığdırma ölçeği: küçültülür ama büyütülmez.
+    private var fitZoom: CGFloat {
+        let size = compositionSize
+        let available = availableRect
+        return max(0.01, min(1, available.width / size.width, available.height / size.height))
+    }
+
+    /// Kullanıcı yakınlaştırdıysa onun seçtiği, yoksa sığdırma ölçeği.
+    private var zoom: CGFloat { model.zoom ?? fitZoom }
+
+    /// Görünümde gösterilen şeyin alanı. Alandan büyükse kaydırılabilir; köşeler ekran piksellerine oturtulur.
     private var compositionRect: CGRect {
-        let size = beautifyLayout?.canvasSize ?? imageSize
-        let available = CGRect(
-            x: insets.left,
-            y: insets.top,
-            width: bounds.width - insets.left - insets.right,
-            height: bounds.height - insets.top - insets.bottom
-        )
-        let zoom = max(0.01, min(1, available.width / size.width, available.height / size.height))
+        let size = compositionSize
+        let available = availableRect
+        let zoom = zoom
         let fitted = CGSize(width: size.width * zoom, height: size.height * zoom)
+        let pan = clampedPan(panOffset, content: fitted)
         return CGRect(
-            x: (available.midX - fitted.width / 2).rounded(),
-            y: (available.midY - fitted.height / 2).rounded(),
+            x: snapToPixel(available.midX - fitted.width / 2 + pan.x),
+            y: snapToPixel(available.midY - fitted.height / 2 + pan.y),
             width: fitted.width,
             height: fitted.height
         )
     }
 
-    private var zoom: CGFloat { compositionRect.width / (beautifyLayout?.canvasSize.width ?? imageSize.width) }
+    /// Kaydırma, görüntünün kenarı alanın içine girmeyecek kadar sınırlanır; alana sığıyorsa ortalanır.
+    private func clampedPan(_ pan: CGPoint, content: CGSize) -> CGPoint {
+        let available = availableRect
+        let limitX = max(0, (content.width - available.width) / 2)
+        let limitY = max(0, (content.height - available.height) / 2)
+        return CGPoint(x: min(limitX, max(-limitX, pan.x)), y: min(limitY, max(-limitY, pan.y)))
+    }
+
+    private func snapToPixel(_ value: CGFloat) -> CGFloat {
+        let scale = window?.backingScaleFactor ?? 2
+        return (value * scale).rounded() / scale
+    }
 
     /// Ekran görüntüsünün (çizimlerin koordinat sisteminin) görünümdeki yeri.
     private var imageRect: CGRect {
@@ -143,6 +176,11 @@ final class CanvasView: NSView, NSTextFieldDelegate {
     }
 
     private func drawContents(in context: CGContext) {
+        let zoom = zoom
+        if abs(model.displayedZoom - zoom) > 0.0001 {
+            Task { @MainActor [weak self] in self?.model.displayedZoom = zoom }
+        }
+        defer { drawCropDraft(in: context) }
         if model.isBeautifyOn {
             let composition = compositionRect
             context.saveGState()
@@ -187,6 +225,38 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         drawSelectionOutline()
     }
 
+    /// Kırpılacak alanın dışını karartır, alanı çerçeveler ve piksel boyutunu gösterir.
+    private func drawCropDraft(in context: CGContext) {
+        guard let cropDraft else { return }
+        let image = imageRect
+        let crop = viewRect(for: cropDraft)
+        context.saveGState()
+        context.addRect(image)
+        context.addRect(crop)
+        context.setFillColor(NSColor.black.withAlphaComponent(0.5).cgColor)
+        context.fillPath(using: .evenOdd)
+        context.setStrokeColor(NSColor.white.cgColor)
+        context.setLineWidth(1.5)
+        context.stroke(crop)
+        context.setStrokeColor(Brand.accentNSColor.cgColor)
+        context.setLineDash(phase: 0, lengths: [6, 4])
+        context.stroke(crop)
+        context.restoreGState()
+
+        let scale = model.capture.scale
+        let label = "\(Int((cropDraft.width * scale).rounded())) × \(Int((cropDraft.height * scale).rounded()))"
+        let text = NSAttributedString(string: label, attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold),
+            .foregroundColor: NSColor.white,
+        ])
+        let size = text.size()
+        let pill = CGRect(x: crop.minX, y: max(image.minY, crop.minY - size.height - 10),
+                          width: size.width + 12, height: size.height + 6)
+        Brand.accentNSColor.setFill()
+        NSBezierPath(roundedRect: pill, xRadius: pill.height / 2, yRadius: pill.height / 2).fill()
+        text.draw(at: CGPoint(x: pill.minX + 6, y: pill.minY + 3))
+    }
+
     private func drawSelectionOutline() {
         if let selected = model.selectedAnnotation, selected.id != model.editingTextID {
             let outline = NSBezierPath(rect: viewRect(for: selected.bounds).insetBy(dx: -4, dy: -4))
@@ -205,7 +275,84 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         case .text, .label: .iBeam
         default: .crosshair
         }
-        addCursorRect(imageRect, cursor: cursor)
+        addCursorRect(imageRect.intersection(bounds), cursor: cursor)
+    }
+
+    /// Yakınlaştırma, kaydırma ya da kırpma sonrası görünümü, metin kutusunu ve imleç alanını yeniler.
+    private func viewportChanged() {
+        needsDisplay = true
+        layoutTextField()
+        window?.invalidateCursorRects(for: self)
+    }
+
+    /// Düğmelerle (⌘+ ⌘− ⌘0 ⌘1) yapılan yakınlaştırmayı ve kırpmayı izler.
+    private func observeViewport() {
+        withObservationTracking {
+            _ = model.zoom
+            _ = model.capture.image
+            _ = model.isBeautifyOn
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if model.zoom == nil { panOffset = .zero }
+                viewportChanged()
+                observeViewport()
+            }
+        }
+    }
+
+    // MARK: - Yakınlaştırma ve kaydırma
+
+    /// Ölçeği değiştirir; `point` (görünüm koordinatı) altındaki yer ekranda sabit kalır.
+    private func setZoom(_ newZoom: CGFloat?, around point: CGPoint) {
+        let oldRect = compositionRect
+        let oldZoom = zoom
+        model.setZoom(newZoom)
+        if newZoom == nil {
+            panOffset = .zero
+        } else {
+            let newZoom = zoom
+            let content = CGPoint(x: (point.x - oldRect.minX) / oldZoom, y: (point.y - oldRect.minY) / oldZoom)
+            let size = compositionSize
+            let available = availableRect
+            panOffset = clampedPan(CGPoint(
+                x: point.x - content.x * newZoom - available.midX + size.width * newZoom / 2,
+                y: point.y - content.y * newZoom - available.midY + size.height * newZoom / 2
+            ), content: CGSize(width: size.width * newZoom, height: size.height * newZoom))
+        }
+        viewportChanged()
+    }
+
+    override func magnify(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        setZoom(zoom * (1 + event.magnification), around: point)
+    }
+
+    /// Trackpad'de iki parmakla çift dokunma: sığdır ↔ gerçek boyut.
+    override func smartMagnify(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        setZoom(model.zoom == nil ? 1 : nil, around: point)
+    }
+
+    /// ⌘ + kaydırma yakınlaştırır; büyütülmüşken kaydırma görüntüyü gezdirir.
+    override func scrollWheel(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        if event.modifierFlags.contains(.command) {
+            let delta = event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 0.01 : 0.1)
+            setZoom(zoom * exp(delta), around: point)
+            return
+        }
+        let size = compositionSize
+        let content = CGSize(width: size.width * zoom, height: size.height * zoom)
+        let available = availableRect
+        guard content.width > available.width + 0.5 || content.height > available.height + 0.5 else {
+            super.scrollWheel(with: event)
+            return
+        }
+        let factor: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 10
+        panOffset = clampedPan(CGPoint(x: panOffset.x + event.scrollingDeltaX * factor,
+                                       y: panOffset.y + event.scrollingDeltaY * factor), content: content)
+        viewportChanged()
     }
 
     /// Araç değişince imleci güncelle ve açık metni kaydet.
@@ -234,6 +381,9 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         let point = imagePoint(for: event)
 
         switch model.tool {
+        case .crop:
+            dragStart = point
+            cropDraft = CGRect(origin: point, size: .zero)
         case .select:
             let hit = annotation(at: point)
             if event.clickCount == 2, let hit, case let .text(_, origin) = hit.shape {
@@ -264,6 +414,12 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         var point = imagePoint(for: event)
 
         switch model.tool {
+        case .crop:
+            if event.modifierFlags.contains(.shift) {
+                point = constrained(point, from: start)
+            }
+            cropDraft = CGRect(corner: start, point)
+            needsDisplay = true
         case .select:
             guard model.selectedAnnotation != nil, let last = lastDragPoint else { return }
             model.moveSelected(by: CGSize(width: point.x - last.x, height: point.y - last.y),
@@ -305,6 +461,12 @@ final class CanvasView: NSView, NSTextFieldDelegate {
             dragStart = nil
             lastDragPoint = nil
         }
+        if let crop = cropDraft {
+            cropDraft = nil
+            needsDisplay = true
+            model.crop(to: crop)
+            return
+        }
         guard let draft = model.draft else { return }
         model.draft = nil
         if !draft.isTooSmall {
@@ -326,7 +488,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         case .magnifier: shape = .magnifier(center: start, radius: hypot(end.x - start.x, end.y - start.y))
         case .blur: shape = .blur(CGRect(corner: start, end))
         case .pixelate: shape = .pixelate(CGRect(corner: start, end))
-        case .select, .text, .label: return nil
+        case .select, .crop, .text, .label: return nil
         }
         return Annotation(shape: shape, color: model.color, lineWidth: model.lineWidth)
     }
@@ -365,7 +527,11 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         case kVK_Delete, kVK_ForwardDelete:
             model.deleteSelected()
         case kVK_Escape:
-            if model.selectedAnnotation != nil {
+            if cropDraft != nil {
+                cropDraft = nil
+                dragStart = nil
+                needsDisplay = true
+            } else if model.selectedAnnotation != nil {
                 model.select(nil)
             } else {
                 window?.performClose(nil)
@@ -405,9 +571,10 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         field.drawsBackground = style.hasBackground
         field.backgroundColor = style.color.nsColor
         field.focusRingType = .none
+        textBaseFontSize = style.fontSize
         field.font = .systemFont(ofSize: style.fontSize * zoom, weight: .bold)
         field.textColor = style.hasBackground ? style.color.contrastingTextColor : style.color.nsColor
-        field.placeholderString = "Metin yaz…"
+        field.placeholderString = L("Metin yaz…")
         field.cell?.wraps = false
         field.cell?.isScrollable = true
         field.delegate = self
@@ -424,7 +591,9 @@ final class CanvasView: NSView, NSTextFieldDelegate {
     }
 
     private func layoutTextField() {
-        guard let field = textField, let font = field.font else { return }
+        guard let field = textField else { return }
+        let font = NSFont.systemFont(ofSize: textBaseFontSize * zoom, weight: .bold)
+        if field.font?.pointSize != font.pointSize { field.font = font }
         field.sizeToFit()
         let placeholderWidth = NSAttributedString(string: field.placeholderString ?? "", attributes: [.font: font])
             .size().width

@@ -15,22 +15,31 @@ struct AppStoreScreenshots {
         defer { FloatingStyle.solidSurfaces = false }
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         NSApp.applicationIconImage = NSImage(contentsOf: root.appendingPathComponent("Support/AppIcon.icns"))
-        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        // Türkçe görseller klasörün kendisine, İngilizceler en/ alt klasörüne.
+        let wasEnglish = AppLanguage.isEnglish
+        defer { AppLanguage.isEnglish = wasEnglish }
+        for (english, path) in [(false, folder), (true, "\(folder)/en")] {
+            AppLanguage.isEnglish = english
+            try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+            try await render(into: path)
+        }
+    }
 
+    private func render(into folder: String) async throws {
         // 1. İşaretle
         let annotate = editor()
         let m = annotate.model
         m.add(Annotation(shape: .rectangle(CGRect(x: 262, y: 128, width: 548, height: 118)), color: .red, lineWidth: .medium))
         m.add(Annotation(shape: .arrow(from: CGPoint(x: 640, y: 338), to: CGPoint(x: 560, y: 258)), color: .red, lineWidth: .thick))
-        m.add(Annotation(shape: .text("Gelir hedefi aşıldı!", origin: CGPoint(x: 560, y: 340)), color: .red, lineWidth: .thick,
+        m.add(Annotation(shape: .text(t("Gelir hedefi aşıldı!", "Revenue goal beaten!"), origin: CGPoint(x: 560, y: 340)), color: .red, lineWidth: .thick,
                          hasBackground: true))
         m.add(Annotation(shape: .counter(1, center: CGPoint(x: 262, y: 128)), color: .blue, lineWidth: .medium))
         m.add(Annotation(shape: .counter(2, center: CGPoint(x: 262, y: 300)), color: .blue, lineWidth: .medium))
         m.add(Annotation(shape: .ellipse(CGRect(x: 918, y: 330, width: 160, height: 250)), color: .orange, lineWidth: .medium))
         m.add(Annotation(shape: .stamp(.check, center: CGPoint(x: 1074, y: 344)), color: .green, lineWidth: .medium))
         m.selectTool(.arrow)
-        try await compose(window: annotate.window, headline: ("Yakala, ", "işaretle", ", paylaş."),
-                          subhead: "Oklar, şekiller, etiketler ve numaralı adımlarla her şeyi tek bakışta anlat.",
+        try await compose(window: annotate.window, headline: (t("Yakala, ", "Capture, "), t("işaretle", "annotate"), t(", paylaş.", ", share.")),
+                          subhead: t("Oklar, şekiller, etiketler ve numaralı adımlarla her şeyi tek bakışta anlat.", "Explain anything at a glance with arrows, shapes, labels and numbered steps."),
                           to: "\(folder)/1-isaretle.png")
 
         // 2. Gizle
@@ -38,12 +47,12 @@ struct AppStoreScreenshots {
         let r = redact.model
         r.add(Annotation(shape: .pixelate(CGRect(x: 506, y: 710, width: 200, height: 160)), color: .red, lineWidth: .medium))
         r.add(Annotation(shape: .blur(CGRect(x: 280, y: 158, width: 170, height: 46)), color: .red, lineWidth: .medium))
-        r.add(Annotation(shape: .text("Müşteri e-postaları gizlendi", origin: CGPoint(x: 760, y: 640)), color: .blue,
+        r.add(Annotation(shape: .text(t("Müşteri e-postaları gizlendi", "Customer emails hidden"), origin: CGPoint(x: 760, y: 640)), color: .blue,
                          lineWidth: .thick, hasBackground: true))
         r.add(Annotation(shape: .arrow(from: CGPoint(x: 770, y: 680), to: CGPoint(x: 712, y: 724)), color: .blue, lineWidth: .thick))
         r.selectTool(.pixelate)
-        try await compose(window: redact.window, headline: ("Gizli bilgileri ", "saniyede", " gizle."),
-                          subhead: "E-postaları, şifreleri, kart numaralarını bulanıklaştır ya da pikselleştir.",
+        try await compose(window: redact.window, headline: (t("Gizli bilgileri ", "Hide private details "), t("saniyede", "in seconds"), t(" gizle.", ".")),
+                          subhead: t("E-postaları, şifreleri, kart numaralarını bulanıklaştır ya da pikselleştir.", "Blur or pixelate emails, passwords and card numbers."),
                           to: "\(folder)/2-gizle.png")
 
         // 3. Güzelleştir
@@ -58,8 +67,8 @@ struct AppStoreScreenshots {
             $0.windowFrame = true
             $0.padding = 90
         }
-        try await compose(window: beautify.window, headline: ("Tek tıkla ", "güzelleştir", "."),
-                          subhead: "8 arka plan, gölge, köşe, oran ve pencere çerçevesi. Sunumlara ve paylaşıma hazır.",
+        try await compose(window: beautify.window, headline: (t("Tek tıkla ", "Beautify in "), t("güzelleştir", "one click"), "."),
+                          subhead: t("8 arka plan, gölge, köşe, oran ve pencere çerçevesi. Sunumlara ve paylaşıma hazır.", "8 backgrounds, shadow, corners, ratios and a window frame. Ready for slides and sharing."),
                           to: "\(folder)/3-guzellestir.png")
         b.updateBeautify { $0 = BeautifySettings() }
 
@@ -72,8 +81,8 @@ struct AppStoreScreenshots {
         let settings = SettingsWindowController()
         let settingsImage = try await snapshot(settings.window)
         try write(twoWindowScene(back: settingsImage, front: welcomeImage,
-                                 headline: ("Menü çubuğunda, ", "her an", " hazır."),
-                                 subhead: "Tek kısayol yeter. İnternet yok, veri toplamaz; görüntülerin Mac'inde kalır."),
+                                 headline: (t("Menü çubuğunda, ", "In your menu bar, "), t("her an", "always"), t(" hazır.", " ready.")),
+                                 subhead: t("Tek kısayol yeter. İnternet yok, veri toplamaz; görüntülerin Mac'inde kalır.", "One shortcut is all it takes. No internet, no data collection; your screenshots stay on your Mac.")),
                   to: "\(folder)/5-hazir.png")
     }
 
@@ -131,7 +140,7 @@ struct AppStoreScreenshots {
     private func selectionScene() -> CGImage {
         scene { context in
             drawBackground(context)
-            drawHeadline(("Bir kısayolla ", "yakala", "."), subhead: "⇧⌘2 ile alanı seç, ⇧⌘1 ile pencereyi; tek tık tüm ekranı alır.",
+            drawHeadline((t("Bir kısayolla ", "Capture with "), t("yakala", "one shortcut"), "."), subhead: t("⇧⌘2 ile alanı, ⇧⌘1 ile pencereyi seç; zamanlayıcı açılır menüleri de yakalar.", "⇧⌘2 for an area, ⇧⌘1 for a window; the timer catches open menus too."),
                          in: context)
 
             let screen = CGRect(x: 290, y: 470, width: 2300, height: 1438)
@@ -159,9 +168,9 @@ struct AppStoreScreenshots {
             let bar = CGRect(x: screen.minX, y: screen.minY, width: screen.width, height: 58)
             context.setFillColor(NSColor.white.withAlphaComponent(0.55).cgColor)
             context.fill(bar)
-            drawText("Pusula   Dosya   Düzen   Görünüm", size: 28, weight: .medium, color: .black,
+            drawText(t("Pusula   Dosya   Düzen   Görünüm", "Pusula   File   Edit   View"), size: 28, weight: .medium, color: .black,
                      at: CGPoint(x: bar.minX + 96, y: bar.minY + 13), context: context)
-            drawText("Paz 25 Eki  14:32", size: 28, weight: .medium, color: .black,
+            drawText(t("Paz 25 Eki  14:32", "Sun Oct 25  2:32 PM"), size: 28, weight: .medium, color: .black,
                      at: CGPoint(x: bar.maxX - 280, y: bar.minY + 13), context: context)
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
@@ -341,6 +350,11 @@ struct AppStoreScreenshots {
     }
 }
 
+/// Görsellerdeki metnin seçili dildeki hâli.
+func t(_ turkish: String, _ english: String) -> String {
+    AppLanguage.isEnglish ? english : turkish
+}
+
 /// Mağaza görsellerinde "yakalanan ekran" olarak kullanılan örnek uygulama: Pusula adında bir satış paneli.
 /// 1440 × 900 nokta, 2x ölçek.
 @MainActor
@@ -390,7 +404,7 @@ enum SampleScreen {
         box(CGRect(x: 24, y: 26, width: 34, height: 34), radius: 10, fill: rgb(0x10B981), stroke: nil)
         text("◎", CGPoint(x: 31, y: 28), size: 22, weight: .bold, color: .white)
         text("Pusula", CGPoint(x: 70, y: 30), size: 21, weight: .bold)
-        for (index, item) in ["Genel Bakış", "Siparişler", "Müşteriler", "Ürünler", "Raporlar", "Ayarlar"].enumerated() {
+        for (index, item) in [t("Genel Bakış", "Overview"), t("Siparişler", "Orders"), t("Müşteriler", "Customers"), t("Ürünler", "Products"), t("Raporlar", "Reports"), t("Ayarlar", "Settings")].enumerated() {
             let y = 104 + CGFloat(index) * 48
             if index == 0 {
                 box(CGRect(x: 14, y: y - 9, width: 202, height: 40), radius: 10, fill: rgb(0xECFDF5), stroke: nil)
@@ -400,16 +414,16 @@ enum SampleScreen {
         }
 
         // Üst bilgi.
-        text("Genel Bakış", CGPoint(x: 262, y: 26), size: 30, weight: .bold)
-        text("Ekim 2026 · Tüm mağazalar", CGPoint(x: 262, y: 68), size: 15, color: rgb(0x8A90A2))
+        text(t("Genel Bakış", "Overview"), CGPoint(x: 262, y: 26), size: 30, weight: .bold)
+        text(t("Ekim 2026 · Tüm mağazalar", "October 2026 · All stores"), CGPoint(x: 262, y: 68), size: 15, color: rgb(0x8A90A2))
         box(CGRect(x: 1080, y: 28, width: 220, height: 40), radius: 20)
-        text("Ara…", CGPoint(x: 1104, y: 38), size: 15, color: rgb(0x9AA0B0))
+        text(t("Ara…", "Search…"), CGPoint(x: 1104, y: 38), size: 15, color: rgb(0x9AA0B0))
         box(CGRect(x: 1318, y: 26, width: 44, height: 44), radius: 22, fill: rgb(0xFDE68A), stroke: nil)
         text("EK", CGPoint(x: 1328, y: 37), size: 15, weight: .bold, color: rgb(0x92400E))
 
         // Göstergeler.
-        let cards = [("Gelir", "₺482.900", "+%12,4", true), ("Siparişler", "1.284", "+%8,1", true),
-                     ("Yeni müşteri", "316", "+%21", true), ("İade oranı", "%1,8", "−%0,3", true)]
+        let cards = [(t("Gelir", "Revenue"), t("₺482.900", "$48,290"), t("+%12,4", "+12.4%"), true), (t("Siparişler", "Orders"), t("1.284", "1,284"), t("+%8,1", "+8.1%"), true),
+                     (t("Yeni müşteri", "New customers"), "316", t("+%21", "+21%"), true), (t("İade oranı", "Return rate"), t("%1,8", "1.8%"), t("−%0,3", "−0.3%"), true)]
         for (index, card) in cards.enumerated() {
             let rect = CGRect(x: 262 + CGFloat(index) * 284, y: 116, width: 268, height: 130)
             box(rect)
@@ -422,10 +436,10 @@ enum SampleScreen {
         // Grafik.
         let chart = CGRect(x: 262, y: 270, width: 836, height: 340)
         box(chart)
-        text("Aylık satışlar", CGPoint(x: chart.minX + 24, y: chart.minY + 20), size: 18, weight: .semibold)
-        text("Son 12 ay", CGPoint(x: chart.maxX - 100, y: chart.minY + 22), size: 14, color: rgb(0x8A90A2))
+        text(t("Aylık satışlar", "Monthly sales"), CGPoint(x: chart.minX + 24, y: chart.minY + 20), size: 18, weight: .semibold)
+        text(t("Son 12 ay", "Last 12 months"), CGPoint(x: chart.maxX - 100, y: chart.minY + 22), size: 14, color: rgb(0x8A90A2))
         let values: [CGFloat] = [0.42, 0.55, 0.48, 0.62, 0.58, 0.7, 0.66, 0.74, 0.69, 0.81, 0.86, 0.97]
-        let months = ["Kas", "Ara", "Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki"]
+        let months = [t("Kas", "Nov"), t("Ara", "Dec"), t("Oca", "Jan"), t("Şub", "Feb"), "Mar", t("Nis", "Apr"), "May", t("Haz", "Jun"), t("Tem", "Jul"), t("Ağu", "Aug"), t("Eyl", "Sep"), t("Eki", "Oct")]
         for (index, value) in values.enumerated() {
             let barWidth: CGFloat = 40
             let x = chart.minX + 40 + CGFloat(index) * 64
@@ -439,7 +453,7 @@ enum SampleScreen {
         // Hedef.
         let goal = CGRect(x: 1114, y: 270, width: 248, height: 340)
         box(goal)
-        text("Aylık hedef", CGPoint(x: goal.minX + 22, y: goal.minY + 20), size: 18, weight: .semibold)
+        text(t("Aylık hedef", "Monthly goal"), CGPoint(x: goal.minX + 22, y: goal.minY + 20), size: 18, weight: .semibold)
         let center = CGPoint(x: goal.midX, y: goal.minY + 180)
         let track = NSBezierPath()
         track.appendArc(withCenter: center, radius: 78, startAngle: 0, endAngle: 360)
@@ -452,21 +466,21 @@ enum SampleScreen {
         progress.lineCapStyle = .round
         rgb(0x10B981).setStroke()
         progress.stroke()
-        text("%84", CGPoint(x: center.x - 36, y: center.y - 22), size: 32, weight: .bold)
-        text("₺575.000 hedefin", CGPoint(x: goal.minX + 56, y: goal.maxY - 56), size: 14, color: rgb(0x8A90A2))
+        text(t("%84", "84%"), CGPoint(x: center.x - 36, y: center.y - 22), size: 32, weight: .bold)
+        text(t("₺575.000 hedefin", "of $57,500 goal"), CGPoint(x: goal.minX + 56, y: goal.maxY - 56), size: 14, color: rgb(0x8A90A2))
 
         // Son siparişler.
         let table = CGRect(x: 262, y: 630, width: 1100, height: 250)
         box(table)
-        text("Son siparişler", CGPoint(x: table.minX + 24, y: table.minY + 18), size: 18, weight: .semibold)
+        text(t("Son siparişler", "Recent orders"), CGPoint(x: table.minX + 24, y: table.minY + 18), size: 18, weight: .semibold)
         let columns: [CGFloat] = [24, 250, 560, 790, 950]
-        for (index, header) in ["Müşteri", "E-posta", "Tarih", "Tutar", "Durum"].enumerated() {
+        for (index, header) in [t("Müşteri", "Customer"), t("E-posta", "Email"), t("Tarih", "Date"), t("Tutar", "Amount"), t("Durum", "Status")].enumerated() {
             text(header, CGPoint(x: table.minX + columns[index], y: table.minY + 58), size: 13, weight: .medium, color: rgb(0x8A90A2))
         }
-        let rows = [("Ayşe Demir", "ayse.demir@posta.com", "25 Eki", "₺2.480", "Teslim edildi", 0x047857, 0xD1FAE5),
-                    ("Mehmet Kaya", "m.kaya@sirket.com.tr", "25 Eki", "₺1.150", "Kargoda", 0x1D4ED8, 0xDBEAFE),
-                    ("Zeynep Arslan", "zeynep.a@posta.com", "24 Eki", "₺3.920", "Hazırlanıyor", 0xB45309, 0xFEF3C7),
-                    ("Can Yıldız", "canyildiz@eposta.net", "24 Eki", "₺780", "Teslim edildi", 0x047857, 0xD1FAE5)]
+        let rows = [("Ayşe Demir", "ayse.demir@posta.com", t("25 Eki", "Oct 25"), t("₺2.480", "$248"), t("Teslim edildi", "Delivered"), 0x047857, 0xD1FAE5),
+                    ("Mehmet Kaya", "m.kaya@sirket.com.tr", t("25 Eki", "Oct 25"), t("₺1.150", "$115"), t("Kargoda", "Shipped"), 0x1D4ED8, 0xDBEAFE),
+                    ("Zeynep Arslan", "zeynep.a@posta.com", t("24 Eki", "Oct 24"), t("₺3.920", "$392"), t("Hazırlanıyor", "Preparing"), 0xB45309, 0xFEF3C7),
+                    ("Can Yıldız", "canyildiz@eposta.net", t("24 Eki", "Oct 24"), t("₺780", "$78"), t("Teslim edildi", "Delivered"), 0x047857, 0xD1FAE5)]
         for (index, row) in rows.enumerated() {
             let y = table.minY + 88 + CGFloat(index) * 40
             rgb(0xF0F1F5).setFill()

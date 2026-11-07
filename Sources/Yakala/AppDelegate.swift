@@ -57,8 +57,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windowHotKey = nil
 
         let settings = AppSettings.shared
-        statusItem.button?.toolTip = "Tıkla veya \(settings.areaShortcut.display): alan seç\n"
-            + "\(settings.windowShortcut.display): pencere seç\nSağ tık: menü"
+        statusItem.button?.toolTip = L("Tıkla veya %@: alan seç\n%@: pencere seç\nSağ tık: menü",
+                                       settings.areaShortcut.display, settings.windowShortcut.display)
         guard !settings.isRecordingShortcut else { return }
 
         hotKey = GlobalHotKey(keyCode: settings.areaShortcut.keyCode, modifiers: settings.areaShortcut.modifiers) {
@@ -98,21 +98,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let hasCapture = editorController != nil
 
         let settings = AppSettings.shared
-        let areaItem = addItem(to: menu, title: "Alan Seç", action: #selector(captureArea))
+        let areaItem = addItem(to: menu, title: L("Alan Seç"), action: #selector(captureArea))
         areaItem.keyEquivalent = settings.areaShortcut.menuKeyEquivalent
         areaItem.keyEquivalentModifierMask = settings.areaShortcut.menuModifierMask
-        let windowItem = addItem(to: menu, title: "Pencere Seç", action: #selector(captureWindow))
+        let windowItem = addItem(to: menu, title: L("Pencere Seç"), action: #selector(captureWindow))
         windowItem.keyEquivalent = settings.windowShortcut.menuKeyEquivalent
         windowItem.keyEquivalentModifierMask = settings.windowShortcut.menuModifierMask
-        addItem(to: menu, title: "Tüm Ekranı Al", action: #selector(captureFullScreen))
+        addItem(to: menu, title: L("Tüm Ekranı Al"), action: #selector(captureFullScreen))
+        let timerItem = NSMenuItem(title: L("Zamanlayıcıyla Alan Seç"), action: nil, keyEquivalent: "")
+        let timerMenu = NSMenu()
+        for seconds in [3, 5, 10] {
+            let item = addItem(to: timerMenu, title: L("%d saniye sonra", seconds), action: #selector(captureWithTimer(_:)))
+            item.tag = seconds
+        }
+        timerItem.submenu = timerMenu
+        menu.addItem(timerItem)
         menu.addItem(.separator())
-        addItem(to: menu, title: "Son Görüntüyü Göster", action: #selector(showLastCapture), enabled: hasCapture)
-        addItem(to: menu, title: "Kopyala", action: #selector(copyLastCapture), enabled: hasCapture)
-        addItem(to: menu, title: "Kaydet", action: #selector(saveLastCapture), enabled: hasCapture)
+        addItem(to: menu, title: L("Son Görüntüyü Göster"), action: #selector(showLastCapture), enabled: hasCapture)
+        addItem(to: menu, title: L("Kopyala"), action: #selector(copyLastCapture), enabled: hasCapture)
+        addItem(to: menu, title: L("Kaydet"), action: #selector(saveLastCapture), enabled: hasCapture)
         menu.addItem(.separator())
-        addItem(to: menu, title: "Yakala Hakkında", action: #selector(showAbout))
-        addItem(to: menu, title: "Ayarlar…", action: #selector(showSettings)).keyEquivalent = ","
-        menu.addItem(withTitle: "Yakala'dan Çık", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        addItem(to: menu, title: L("Yakala Hakkında"), action: #selector(showAbout))
+        addItem(to: menu, title: L("Ayarlar…"), action: #selector(showSettings)).keyEquivalent = ","
+        menu.addItem(withTitle: L("Yakala'dan Çık"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
         // Menüyü simgenin altında açmanın standart yolu: geçici olarak bağla, tıkla, çöz.
         statusItem.menu = menu
@@ -143,9 +151,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         startCapture(.fullScreen)
     }
 
+    /// Geri sayımdan sonra alan seçimi başlar; açılır menüleri ya da fareyle üzerine gelince çıkan
+    /// ipuçlarını yakalamak için.
+    @objc private func captureWithTimer(_ sender: NSMenuItem) {
+        startCapture(.area, countdown: sender.tag)
+    }
+
     /// - Parameter delay: Menünün ve simge vurgusunun ekrandan kaybolması için bekleme.
     ///   Kısayolla tetiklendiğinde beklemeye gerek yok.
-    private func startCapture(_ mode: CaptureMode, delay: Duration = .milliseconds(200)) {
+    /// - Parameter countdown: Ekranda geri sayım gösterilecek saniye (zamanlayıcı).
+    private func startCapture(_ mode: CaptureMode, delay: Duration = .milliseconds(200), countdown: Int = 0) {
         guard !isCapturing else { return }
         isCapturing = true
         // Düzenleyici kapanınca bu uygulamaya dönülür (ör. kopyaladıktan sonra hemen yapıştırmak için).
@@ -154,6 +169,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             defer { isCapturing = false }
             if delay > .zero {
                 try? await Task.sleep(for: delay)
+            }
+            if countdown > 0 {
+                await Countdown.run(seconds: countdown)
             }
             do {
                 let capture: Capture?
@@ -217,17 +235,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .copy:
             controller.model.copy()
             previousApp?.activate()
-            Toast.show("Panoya kopyalandı")
+            Toast.show(L("Panoya kopyalandı"))
         case .save:
             previousApp?.activate()
             if saveError == nil {
-                Toast.show("Kaydedildi")
+                Toast.show(L("Kaydedildi"))
             }
         }
 
         if let saveError {
             let alert = NSAlert(error: saveError)
-            alert.messageText = "Kaydedilemedi"
+            alert.messageText = L("Kaydedilemedi")
             alert.runModal()
         }
     }
@@ -246,19 +264,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate()
         let alert = NSAlert()
         if case CaptureError.permissionDenied = error {
-            alert.messageText = "Ekran kaydı izni gerekiyor"
-            alert.informativeText = """
+            alert.messageText = L("Ekran kaydı izni gerekiyor")
+            alert.informativeText = L("""
                 Sistem Ayarları › Gizlilik ve Güvenlik › Ekran Kaydı bölümünden Yakala'ya izin ver, \
                 sonra Yakala'yı kapatıp yeniden aç.
-                """
-            alert.addButton(withTitle: "Sistem Ayarlarını Aç")
-            alert.addButton(withTitle: "Vazgeç")
+                """)
+            alert.addButton(withTitle: L("Sistem Ayarlarını Aç"))
+            alert.addButton(withTitle: L("Vazgeç"))
             if alert.runModal() == .alertFirstButtonReturn,
                let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
                 NSWorkspace.shared.open(url)
             }
         } else {
-            alert.messageText = "Ekran görüntüsü alınamadı"
+            alert.messageText = L("Ekran görüntüsü alınamadı")
             alert.informativeText = error.localizedDescription
             alert.runModal()
         }

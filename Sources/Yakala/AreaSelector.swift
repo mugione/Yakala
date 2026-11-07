@@ -283,7 +283,7 @@ private final class SelectionView: NSView {
         dim.fill()
 
         guard let selection else {
-            drawHint("Alan seçmek için sürükle  ·  Tüm ekran için tıkla  ·  Pencere için Boşluk  ·  Vazgeçmek için Esc")
+            drawHint(L("Alan seçmek için sürükle  ·  Tüm ekran için tıkla  ·  Pencere için Boşluk  ·  Vazgeçmek için Esc"))
             return
         }
 
@@ -333,7 +333,7 @@ private final class SelectionView: NSView {
             border.stroke()
         }
 
-        drawHint("Pencereye tıkla  ·  Alan seçimi için Boşluk  ·  Vazgeçmek için Esc")
+        drawHint(L("Pencereye tıkla  ·  Alan seçimi için Boşluk  ·  Vazgeçmek için Esc"))
     }
 
     private func drawHint(_ text: String) {

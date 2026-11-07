@@ -74,6 +74,10 @@
 - ⚡ **Hızlı mod.** İstersen düzenleyici hiç açılmaz: görüntü yakalandığı anda panoya kopyalanır ya da kaydedilir.
 - ⌨️ **Kendi kısayolların.** ⇧⌘2 ve ⇧⌘1 yerine istediğin tuşları Ayarlar'dan seçebilirsin.
 - 💾 **Otomatik kayıt.** İstersen her görüntü seçtiğin klasöre kendiliğinden kaydedilir.
+- ✂️ **Kırp ve yakınlaştır.** Görüntüyü kırp (şekiller birlikte kayar), ⌘+ / ⌘− ve trackpad ile yakınlaştır.
+- ⏱️ **Zamanlayıcı.** 3, 5 ya da 10 saniye sonra yakala; açılır menüler ve ipuçları da görüntüye girer.
+- 🗂️ **PNG, JPG ya da HEIC.** Kalite ayarı ve `{tarih} {saat}` gibi etiketlerle dosya adı şablonu.
+- 🌍 **Türkçe ve İngilizce arayüz.**
 - ↩️ **Geri al, taşı, düzenle.** Çizdiğin her şekil sonradan seçilip taşınabilir, rengi değiştirilebilir.
 - 🖥️ **Birden fazla ekran** ve Retina çözünürlüğü desteklenir.
 - 🔒 **Gizliliğe saygılı.** macOS sandbox'ında, ağ izni olmadan çalışır: internete bağlanamaz, veri toplamaz; görüntüler yalnızca senin Mac'inde kalır. [Kendin doğrula ↓](#güvenlik-ve-gizlilik)
@@ -83,6 +87,12 @@
 
 **Kasım 2026:** Yakala artık **[Mac App Store](https://apps.apple.com/tr/app/id6826798468)**'da ve Windows için
 **[Microsoft Store](https://apps.microsoft.com/detail/9N8WQ5BMC648)**'da. 🎉
+
+**[1.6](https://github.com/mugione/Yakala/releases/tag/v1.6)** (7 Kasım 2026)
+
+- ✂️ **Kırp** aracı (C) ve **yakınlaştırma** (⌘+ / ⌘−, ⌘0 sığdır, ⌘1 gerçek boyut, trackpad ile sıkıştırma).
+- ⏱️ **Zamanlayıcı**, **JPG / HEIC** kaydetme, **dosya adı şablonu** ve **İngilizce arayüz**.
+- ⌨️ Print Screen (F13) ve ⇧⌘4 kısayol desteği; Güzelleştir açılınca pencere genişliyor, boşluk 0'a iniyor.
 
 **[1.5](https://github.com/mugione/Yakala/releases/tag/v1.5)** (25 Ekim 2026)
 
@@ -247,6 +257,7 @@ Yakala menü çubuğunda bir simge olarak çalışır; Dock'ta görünmez.
 | Araç | Tuş | İpucu |
 |---|:-:|---|
 | Seç ve taşı | `V` | Şekli sürükle; ok tuşlarıyla kaydır (Shift ile 10 kat); Delete ile sil |
+| Kırp | `C` | Kalacak alanı sürükle; şekiller görüntüyle birlikte kayar. ⌘Z geri alır, Esc vazgeçer |
 | Ok | `A` | Shift: 45°'lik açılara kilitlenir |
 | Dikdörtgen | `R` | Shift: kare |
 | Yuvarlak | `O` | Shift: daire |
@@ -261,6 +272,12 @@ Yakala menü çubuğunda bir simge olarak çalışır; Dock'ta görünmez.
 | Pikselleştir | `X` | Yazıları gizlemek için bulanıklaştırmadan daha güvenli |
 
 Renk ya da kalınlık seçtiğinde bir şekil seçiliyse o şekil de değişir.
+
+**Yakınlaştırma:** ⌘+ / ⌘−, ⌘0 (pencereye sığdır), ⌘1 (gerçek boyut), ⌘ + kaydırma ya da trackpad'de iki parmakla
+sıkıştırma. Büyütülmüşken kaydırarak gezinirsin; alt çubuktaki yüzde düğmesi de aynı seçenekleri açar.
+
+**Zamanlayıcı:** simgeye sağ tık › **Zamanlayıcıyla Alan Seç** › 3, 5 ya da 10 saniye. Geri sayım bitince alan
+seçimi başlar; bu sürede açtığın menüler de görüntüye girer.
 
 ### Güzelleştir
 
@@ -280,9 +297,13 @@ Simgeye sağ tık › **Ayarlar…** (⌘,):
 
 - **Mac açılınca Yakala'yı başlat**
 - **Yakaladıktan sonra** (hızlı mod): düzenleyiciyi aç, hemen panoya kopyala ya da hemen kayıt klasörüne kaydet
-- **Kısayollar**: alan ve pencere seçiminin kısayollarını değiştir (kısayola tıkla, yeni tuşlara bas)
+- **Arayüz dili**: Sistem, Türkçe ya da English
+- **Kısayollar**: alan ve pencere seçiminin kısayollarını değiştir (kısayola tıkla, yeni tuşlara bas). Harici
+  klavyedeki Print Screen tuşu Mac'te F13'tür ve tek başına kullanılabilir. ⇧⌘4'ü kullanmak için önce
+  Sistem Ayarları › Klavye › Klavye Kısayolları › Ekran Görüntüleri'nden macOS'un kısayolunu kapat.
 - **Kayıt klasörü**: varsayılan `~/Pictures/Yakala`
 - **Her ekran görüntüsünü otomatik kaydet**
+- **Biçim ve dosya adı**: PNG, JPG ya da HEIC (kalite ayarlı); dosya adı şablonu `{tarih}`, `{saat}`, `{yıl}`, `{ay}`, `{gün}`
 
 ## Sık sorulan sorular
 
@@ -360,7 +381,9 @@ Kodu Xcode'da düzenlemek için `Package.swift` dosyasını Xcode ile aç.
 | `Sources/Yakala/EditorWindow.swift` | Düzenleyici penceresi ve yüzen çubuklar |
 | `Sources/Yakala/FloatingStyle.swift` | Liquid Glass / material görünümü |
 | `Sources/Yakala/Toast.swift` | "Panoya kopyalandı" bildirimi |
-| `Sources/Yakala/ImageExporter.swift` | Panoya kopyalama, PNG yazma |
+| `Sources/Yakala/ImageExporter.swift` | Panoya kopyalama; PNG / JPG / HEIC yazma, dosya adı şablonu |
+| `Sources/Yakala/Countdown.swift` | Zamanlayıcının ekrandaki geri sayımı |
+| `Sources/Yakala/Localization.swift`, `English.swift` | Arayüz dili ve İngilizce metinler |
 | `Sources/Yakala/AppSettings.swift` | Ayarlar ve girişte başlatma |
 | `Sources/Yakala/SettingsWindow.swift` | Ayarlar penceresi |
 | `Sources/Yakala/About.swift` | Hakkında paneli |
@@ -399,7 +422,7 @@ Büyük bir değişiklik düşünüyorsan önce bir issue açıp konuşalım.
 
 **Yakala** (Turkish for *"capture"*) is a lightweight, open-source screenshot and annotation tool for macOS,
 also available for Windows.
-It lives in the menu bar; the interface is in Turkish.
+It lives in the menu bar; the interface is in English and Turkish (follows the system language).
 
 - **Capture:** press **⇧⌘2**, drag to select an area (single click for the whole screen), or **⇧⌘1** and click a window.
 - **Annotate:** arrow, rectangle, ellipse, pen, highlighter, text, labels, numbered steps, stamps and a magnifier; 7 colors, 3 line widths, undo/redo.
@@ -407,6 +430,8 @@ It lives in the menu bar; the interface is in Turkish.
   16:9 / 4:3 / 1:1 ratios and an optional window frame; your last settings are remembered.
 - **Quick mode & custom shortcuts:** skip the editor and copy or save instantly; change the shortcuts in Settings.
 - **Redact:** blur or pixelate sensitive information.
+- **Crop, zoom and timer:** crop with shapes moving along, zoom with ⌘+ / ⌘− or pinch, capture after 3/5/10 seconds.
+- **PNG, JPG or HEIC** with a quality setting and a file name template.
 - **Copy & go:** ⌘C copies (⌘S saves) the result, closes the editor and returns you to the previous app.
 - **Private:** runs in the macOS App Sandbox **without any network entitlement**, no analytics, no
   third-party dependencies. Your screenshots never leave your Mac. Verify it yourself:

@@ -15,9 +15,11 @@ struct Shortcut: Codable, Equatable {
 
     /// Basılan tuştan kısayol oluşturur. En az bir ⌘, ⌥ ya da ⌃ yoksa nil: tek başına harfler
     /// ya da yalnızca Shift ile basılan tuşlar sistem genelinde yazı yazmayı engellerdi.
+    /// İşlev tuşları (F1–F19) tek başına kullanılabilir; harici klavyelerdeki Print Screen tuşu Mac'te F13'tür.
     init?(event: NSEvent) {
         let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        guard !flags.intersection([.command, .option, .control]).isEmpty else { return nil }
+        guard !flags.intersection([.command, .option, .control]).isEmpty
+            || Self.functionKeys.contains(Int(event.keyCode)) else { return nil }
 
         var carbon = 0
         if flags.contains(.command) { carbon |= cmdKey }
@@ -27,7 +29,9 @@ struct Shortcut: Codable, Equatable {
 
         keyCode = Int(event.keyCode)
         modifiers = carbon
-        if let name = Self.specialKeyNames[keyCode] {
+        if keyCode == kVK_Space {
+            key = L("Boşluk")
+        } else if let name = Self.specialKeyNames[keyCode] {
             key = name
         } else {
             // Değiştiricisiz karakter: ⇧2 için "@" ya da "'" değil, "2" gösterilsin.
@@ -73,5 +77,12 @@ struct Shortcut: Codable, Equatable {
         kVK_Home: "↖", kVK_End: "↘", kVK_PageUp: "⇞", kVK_PageDown: "⇟",
         kVK_F1: "F1", kVK_F2: "F2", kVK_F3: "F3", kVK_F4: "F4", kVK_F5: "F5", kVK_F6: "F6",
         kVK_F7: "F7", kVK_F8: "F8", kVK_F9: "F9", kVK_F10: "F10", kVK_F11: "F11", kVK_F12: "F12",
+        kVK_F13: "F13", kVK_F14: "F14", kVK_F15: "F15", kVK_F16: "F16", kVK_F17: "F17", kVK_F18: "F18",
+        kVK_F19: "F19",
+    ]
+
+    private static let functionKeys: Set<Int> = [
+        kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9, kVK_F10, kVK_F11, kVK_F12,
+        kVK_F13, kVK_F14, kVK_F15, kVK_F16, kVK_F17, kVK_F18, kVK_F19,
     ]
 }

@@ -5,8 +5,9 @@ import Observation
 @MainActor
 @Observable
 final class EditorModel {
-    let capture: Capture
-    @ObservationIgnored let renderer: AnnotationRenderer
+    /// Kırpılınca değişir; geri alınca eski görüntü geri gelir.
+    private(set) var capture: Capture
+    @ObservationIgnored private(set) var renderer: AnnotationRenderer
     /// Dışa aktarmadan önce tuvalin yarım kalan metni kaydetmesi için.
     @ObservationIgnored var beforeExport: (() -> Void)?
 
@@ -18,6 +19,8 @@ final class EditorModel {
     var editingTextID: Annotation.ID?
 
     private(set) var tool: Tool = .arrow
+    /// Kırptıktan sonra önceki araca dönülür.
+    @ObservationIgnored private var toolBeforeCrop: Tool = .arrow
     private(set) var color: AnnotationColor = .red
     private(set) var lineWidth: LineWidth = .medium
     /// Damga aracının koyacağı işaret.
@@ -28,8 +31,19 @@ final class EditorModel {
     private(set) var isBeautifyOn = false
     private(set) var beautify = AppSettings.shared.beautify
 
-    private var undoStack: [[Annotation]] = []
-    private var redoStack: [[Annotation]] = []
+    /// Görünüm ölçeği: nil pencereye sığdırır, 1 gerçek boyut (bir nokta bir nokta).
+    private(set) var zoom: CGFloat?
+    /// Tuvalin o an kullandığı ölçek; alt çubukta yüzde olarak gösterilir.
+    var displayedZoom: CGFloat = 1
+
+    /// Geri alma adımı: şekiller ve (kırpma da geri alınabilsin diye) görüntü.
+    private struct Snapshot {
+        let annotations: [Annotation]
+        let capture: Capture
+    }
+
+    private var undoStack: [Snapshot] = []
+    private var redoStack: [Snapshot] = []
 
     init(capture: Capture) {
         self.capture = capture
@@ -65,6 +79,7 @@ final class EditorModel {
     // MARK: - Araç çubuğu
 
     func selectTool(_ tool: Tool) {
+        if tool == .crop, self.tool != .crop { toolBeforeCrop = self.tool }
         self.tool = tool
         if tool != .select { selectedID = nil }
     }
@@ -151,21 +166,77 @@ final class EditorModel {
 
     func undo() {
         guard let previous = undoStack.popLast() else { return }
-        redoStack.append(annotations)
-        annotations = previous
-        selectedID = nil
+        redoStack.append(snapshot)
+        restore(previous)
     }
 
     func redo() {
         guard let next = redoStack.popLast() else { return }
-        undoStack.append(annotations)
-        annotations = next
+        undoStack.append(snapshot)
+        restore(next)
+    }
+
+    private var snapshot: Snapshot { Snapshot(annotations: annotations, capture: capture) }
+
+    private func restore(_ snapshot: Snapshot) {
+        annotations = snapshot.annotations
+        if snapshot.capture.image !== capture.image {
+            setCapture(snapshot.capture)
+        }
         selectedID = nil
     }
 
     private func recordUndo() {
-        undoStack.append(annotations)
+        undoStack.append(snapshot)
         redoStack.removeAll()
+    }
+
+    private func setCapture(_ newCapture: Capture) {
+        capture = newCapture
+        renderer = AnnotationRenderer(capture: newCapture)
+        zoom = nil
+    }
+
+    /// Pencere kapanınca bulanık / pikselli önbellek kopyalar bırakılır; görüntü yeniden açılırsa gerektiğinde
+    /// yeniden hesaplanır.
+    func releaseCaches() {
+        renderer = AnnotationRenderer(capture: capture)
+    }
+
+    // MARK: - Kırp
+
+    /// Görüntüyü seçilen alana kırpar; şekiller görüntüyle birlikte kayar. Geri alınabilir.
+    /// `rect` görüntünün nokta koordinatlarında.
+    func crop(to rect: CGRect) {
+        let bounds = CGRect(origin: .zero, size: capture.pointSize)
+        let target = rect.intersection(bounds)
+        guard target.width >= 4, target.height >= 4, target != bounds,
+              let cropped = capture.cropped(to: target) else { return }
+        recordUndo()
+        // Piksele yuvarlanan kırpma alanının gerçek başlangıcı kadar kaydır.
+        let origin = CGPoint(x: (target.minX * capture.scale).rounded(.down) / capture.scale,
+                             y: (target.minY * capture.scale).rounded(.down) / capture.scale)
+        annotations = annotations.map { $0.moved(by: CGSize(width: -origin.x, height: -origin.y)) }
+        selectedID = nil
+        setCapture(cropped)
+        tool = toolBeforeCrop
+    }
+
+    // MARK: - Yakınlaştırma
+
+    static let zoomRange: ClosedRange<CGFloat> = 0.1...8
+    private static let zoomSteps: [CGFloat] = [0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8]
+
+    func setZoom(_ value: CGFloat?) {
+        zoom = value.map { min(Self.zoomRange.upperBound, max(Self.zoomRange.lowerBound, $0)) }
+    }
+
+    func zoomIn() {
+        setZoom(Self.zoomSteps.first { $0 > displayedZoom + 0.001 } ?? Self.zoomRange.upperBound)
+    }
+
+    func zoomOut() {
+        setZoom(Self.zoomSteps.last { $0 < displayedZoom - 0.001 } ?? Self.zoomRange.lowerBound)
     }
 
     private func updateSelected(_ change: (inout Annotation) -> Void) {

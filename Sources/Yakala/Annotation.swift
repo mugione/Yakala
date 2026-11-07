@@ -2,31 +2,33 @@ import AppKit
 
 /// Düzenleyicideki araçlar.
 enum Tool: CaseIterable, Identifiable {
-    case select, arrow, rectangle, ellipse, pen, highlighter, text, label, counter, stamp, magnifier, blur, pixelate
+    case select, crop, arrow, rectangle, ellipse, pen, highlighter, text, label, counter, stamp, magnifier, blur, pixelate
 
     var id: Self { self }
 
     var title: String {
         switch self {
-        case .select: "Seç ve Taşı"
-        case .arrow: "Ok"
-        case .rectangle: "Dikdörtgen"
-        case .ellipse: "Yuvarlak"
-        case .pen: "Kalem"
-        case .highlighter: "Vurgulayıcı"
-        case .text: "Metin"
-        case .label: "Etiket (arka planlı metin)"
-        case .counter: "Numara"
-        case .stamp: "Damga"
-        case .magnifier: "Büyüteç"
-        case .blur: "Bulanıklaştır"
-        case .pixelate: "Pikselleştir"
+        case .select: L("Seç ve Taşı")
+        case .crop: L("Kırp")
+        case .arrow: L("Ok")
+        case .rectangle: L("Dikdörtgen")
+        case .ellipse: L("Yuvarlak")
+        case .pen: L("Kalem")
+        case .highlighter: L("Vurgulayıcı")
+        case .text: L("Metin")
+        case .label: L("Etiket (arka planlı metin)")
+        case .counter: L("Numara")
+        case .stamp: L("Damga")
+        case .magnifier: L("Büyüteç")
+        case .blur: L("Bulanıklaştır")
+        case .pixelate: L("Pikselleştir")
         }
     }
 
     var symbol: String {
         switch self {
         case .select: "cursorarrow"
+        case .crop: "crop"
         case .arrow: "arrow.up.right"
         case .rectangle: "rectangle"
         case .ellipse: "circle"
@@ -46,6 +48,7 @@ enum Tool: CaseIterable, Identifiable {
     var shortcut: Character {
         switch self {
         case .select: "v"
+        case .crop: "c"
         case .arrow: "a"
         case .rectangle: "r"
         case .ellipse: "o"
@@ -71,13 +74,13 @@ enum AnnotationColor: CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .red: "Kırmızı"
-        case .orange: "Turuncu"
-        case .yellow: "Sarı"
-        case .green: "Yeşil"
-        case .blue: "Mavi"
-        case .white: "Beyaz"
-        case .black: "Siyah"
+        case .red: L("Kırmızı")
+        case .orange: L("Turuncu")
+        case .yellow: L("Sarı")
+        case .green: L("Yeşil")
+        case .blue: L("Mavi")
+        case .white: L("Beyaz")
+        case .black: L("Siyah")
         }
     }
 
@@ -119,10 +122,10 @@ enum StampKind: CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .check: "Doğru"
-        case .cross: "Yanlış"
-        case .question: "Soru"
-        case .exclamation: "Dikkat"
+        case .check: L("Doğru")
+        case .cross: L("Yanlış")
+        case .question: L("Soru")
+        case .exclamation: L("Dikkat")
         }
     }
 
@@ -143,9 +146,9 @@ enum LineWidth: CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .thin: "İnce"
-        case .medium: "Orta"
-        case .thick: "Kalın"
+        case .thin: L("İnce")
+        case .medium: L("Orta")
+        case .thick: L("Kalın")
         }
     }
 

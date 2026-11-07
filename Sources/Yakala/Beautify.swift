@@ -13,7 +13,7 @@ struct BeautifySettings: Codable, Equatable {
     /// Görüntünün üstüne macOS penceresi gibi ●●● başlık çubuğu ekler.
     var windowFrame = false
 
-    static let paddingRange: ClosedRange<CGFloat> = 16...160
+    static let paddingRange: ClosedRange<CGFloat> = 0...160
     static let cornerRange: ClosedRange<CGFloat> = 0...32
 }
 
@@ -25,13 +25,13 @@ enum BeautifyBackground: String, Codable, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .yakala: "Yakala"
-        case .sunset: "Gün batımı"
-        case .ocean: "Okyanus"
-        case .mint: "Nane"
-        case .peach: "Şeftali"
-        case .night: "Gece"
-        case .gray: "Açık gri"
-        case .transparent: "Saydam"
+        case .sunset: L("Gün batımı")
+        case .ocean: L("Okyanus")
+        case .mint: L("Nane")
+        case .peach: L("Şeftali")
+        case .night: L("Gece")
+        case .gray: L("Açık gri")
+        case .transparent: L("Saydam")
         }
     }
 
@@ -58,7 +58,7 @@ enum BeautifyRatio: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .automatic: "Otomatik"
+        case .automatic: L("Otomatik")
         case .wide: "16:9"
         case .standard: "4:3"
         case .square: "1:1"

@@ -49,20 +49,20 @@ private struct WelcomeView: View {
                     .resizable()
                     .frame(width: 104, height: 104)
                     .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
-                Text("Yakala'ya hoş geldin")
+                Text(L("Yakala'ya hoş geldin"))
                     .font(.system(size: 26, weight: .bold, design: .rounded))
-                Text("Ekran görüntüsü al, işaretle, paylaş. Yakala menü çubuğunda bekler.")
+                Text(L("Ekran görüntüsü al, işaretle, paylaş. Yakala menü çubuğunda bekler."))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
 
             VStack(alignment: .leading, spacing: 14) {
-                Step(symbol: "rectangle.dashed", title: "Alan seç",
-                     detail: "\(settings.areaShortcut.display) ile alanı sürükleyerek seç; tek tık tüm ekranı alır.")
-                Step(symbol: "macwindow", title: "Pencere seç",
-                     detail: "\(settings.windowShortcut.display) ile bir pencereye tıkla.")
-                Step(symbol: "pencil.and.outline", title: "İşaretle ve kopyala",
-                     detail: "Ok, yazı, bulanıklaştırma ekle; ⌘C ile kopyala, hemen yapıştır.")
+                Step(symbol: "rectangle.dashed", title: L("Alan seç"),
+                     detail: L("%@ ile alanı sürükleyerek seç; tek tık tüm ekranı alır.", settings.areaShortcut.display))
+                Step(symbol: "macwindow", title: L("Pencere seç"),
+                     detail: L("%@ ile bir pencereye tıkla.", settings.windowShortcut.display))
+                Step(symbol: "pencil.and.outline", title: L("İşaretle ve kopyala"),
+                     detail: L("Ok, yazı, bulanıklaştırma ekle; ⌘C ile kopyala, hemen yapıştır."))
             }
             .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -70,7 +70,7 @@ private struct WelcomeView: View {
 
             permission
 
-            Button("Başla", action: onStart)
+            Button(L("Başla"), action: onStart)
                 .buttonStyle(BrandButtonStyle())
                 .keyboardShortcut(.defaultAction)
         }
@@ -87,16 +87,16 @@ private struct WelcomeView: View {
     @ViewBuilder
     private var permission: some View {
         if hasPermission {
-            Label("Ekran kaydı izni verildi", systemImage: "checkmark.circle.fill")
+            Label(L("Ekran kaydı izni verildi"), systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.green)
         } else {
             VStack(spacing: 8) {
-                Text("Ekranı yakalayabilmek için macOS'un ekran kaydı iznine ihtiyaç var. İzin verdikten sonra Yakala'yı yeniden açman gerekebilir.")
+                Text(L("Ekranı yakalayabilmek için macOS'un ekran kaydı iznine ihtiyaç var. İzin verdikten sonra Yakala'yı yeniden açman gerekebilir."))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Ekran Kaydı İznini Ver") {
+                Button(L("Ekran Kaydı İznini Ver")) {
                     // İlk seferde macOS izin penceresini açar; daha önce reddedildiyse ayarlar sayfasına götürür.
                     if !CGRequestScreenCaptureAccess(),
                        let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {

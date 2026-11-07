@@ -26,7 +26,7 @@ struct Capture {
         .intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height))
 
         guard !pixelRect.isEmpty, let cropped = image.cropping(to: pixelRect) else { return nil }
-        return Capture(image: cropped, scale: scale, date: date)
+        return Capture(image: cropped, scale: scale, date: date, hasTransparency: hasTransparency)
     }
 }
 
@@ -50,9 +50,9 @@ enum CaptureError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .permissionDenied: "Ekran kaydı izni verilmemiş."
-        case .displayNotFound: "Yakalanacak ekran bulunamadı."
-        case .windowNotFound: "Seçilen pencere artık ekranda değil."
+        case .permissionDenied: L("Ekran kaydı izni verilmemiş.")
+        case .displayNotFound: L("Yakalanacak ekran bulunamadı.")
+        case .windowNotFound: L("Seçilen pencere artık ekranda değil.")
         }
     }
 }
